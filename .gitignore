@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+
+# Environment variables (contains API Keys)
+.env
+*.env
+agent-forge-server/.env
+
+# Test scripts with hardcoded API keys
+test_cover_api.py
+test_final.py
+test_models.py
+
+# Batch scripts with local paths
+batch_cover.bat
+batch_cover.ps1
+
+# WorkBuddy internal
+.workbuddy/
+
+# OS files
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+
+# Output files
+outfile*
+!outfile!

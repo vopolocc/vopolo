@@ -1,0 +1,1889 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AgentForge - 多模型协作编排</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg: #0b0b12;
+      --bg-card: #111118;
+      --bg-hover: #18182a;
+      --bg-active: #1c1c32;
+      --border: #1a1a28;
+      --text: #d8d8e8;
+      --text2: #8888a0;
+      --text3: #505068;
+      --leader: #10b981;
+      --executor: #06b6d4;
+      --coder: #3b82f6;
+      --secretary: #f59e0b;
+      --reviewer: #ec4899;
+      --purple: #8b5cf6;
+      --red: #ef4444;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    .app { display: flex; height: 100vh; }
+
+    /* ===== Resizer ===== */
+    .resizer {
+      width: 6px;
+      cursor: col-resize;
+      background: var(--border);
+      position: relative;
+      z-index: 10;
+      flex-shrink: 0;
+      transition: background 0.15s;
+    }
+    .resizer:hover, .resizer.active {
+      background: var(--purple);
+    }
+    .resizer::after {
+      content: '⋯';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      color: var(--text3);
+      font-size: 10px;
+      letter-spacing: -2px;
+    }
+    .resizer:hover::after, .resizer.active::after {
+      color: var(--purple);
+    }
+
+    /* ===== LEFT: Agent List ===== */
+    .sidebar {
+      width: 420px;
+      min-width: 280px;
+      background: var(--bg-card);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .sidebar-header {
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .logo-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .logo-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, var(--leader), var(--purple));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+    }
+
+    .logo-text {
+      font-size: 16px;
+      font-weight: 700;
+      background: linear-gradient(135deg, var(--leader), var(--purple));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    /* Priority Ranking */
+    .priority-section { margin-bottom: 12px; }
+
+    .priority-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .priority-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text2);
+    }
+
+    .priority-hint {
+      font-size: 10px;
+      color: var(--text3);
+    }
+
+    .ranking-list {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .rank-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: var(--bg);
+      border: 1px solid transparent;
+      cursor: grab;
+      transition: all 0.15s;
+      user-select: none;
+    }
+
+    .rank-item:hover {
+      background: var(--bg-hover);
+      border-color: var(--border);
+    }
+
+    .rank-item.dragging {
+      opacity: 0.4;
+      border-color: var(--purple);
+    }
+
+    .rank-item.drag-over {
+      border-top: 2px solid var(--purple);
+    }
+
+    .rank-num {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .rank-num.top1 { background: rgba(16, 185, 129, 0.2); color: var(--leader); }
+    .rank-num.top2 { background: rgba(6, 182, 212, 0.2); color: var(--executor); }
+    .rank-num.top3 { background: rgba(59, 130, 246, 0.2); color: var(--coder); }
+    .rank-num.top4 { background: rgba(245, 158, 11, 0.15); color: var(--text3); }
+    .rank-num.top5 { background: rgba(80, 80, 104, 0.15); color: var(--text3); }
+
+    .rank-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+
+    .rank-info { flex: 1; min-width: 0; }
+
+    .rank-model {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .rank-role {
+      font-size: 10px;
+      color: var(--text3);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .rank-grip {
+      color: var(--text3);
+      font-size: 10px;
+      cursor: grab;
+      opacity: 0.4;
+      transition: opacity 0.15s;
+    }
+
+    .rank-item:hover .rank-grip { opacity: 1; }
+
+    /* Token Bar */
+    .token-bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 10px;
+      margin-top: 10px;
+    }
+
+    .tk-item {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .tk-dot { width: 6px; height: 6px; border-radius: 2px; }
+    .tk-name { color: var(--text3); }
+    .tk-val { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+    /* Agent List */
+    .agent-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .agent-row {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      padding: 15px 18px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .agent-row:hover { background: var(--bg-hover); }
+
+    .agent-row.active {
+      background: var(--bg-active);
+      border-color: var(--border);
+    }
+
+    .agent-row.leader.active { border-color: var(--leader); }
+    .agent-row.executor.active { border-color: var(--executor); }
+    .agent-row.coder.active { border-color: var(--coder); }
+    .agent-row.secretary.active { border-color: var(--secretary); }
+    .agent-row.reviewer.active { border-color: var(--reviewer); }
+
+    .row-avatar {
+      width: 51px;
+      height: 51px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22.5px;
+      flex-shrink: 0;
+    }
+
+    .leader .row-avatar { background: rgba(16, 185, 129, 0.15); }
+    .executor .row-avatar { background: rgba(6, 182, 212, 0.15); }
+    .coder .row-avatar { background: rgba(59, 130, 246, 0.15); }
+    .secretary .row-avatar { background: rgba(245, 158, 11, 0.15); }
+    .reviewer .row-avatar { background: rgba(236, 72, 153, 0.15); }
+
+    .row-info { flex: 1; min-width: 0; }
+
+    .row-name {
+      font-size: 19.5px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .badge {
+      font-size: 13.5px;
+      padding: 1.5px 9px;
+      border-radius: 4px;
+      font-weight: 700;
+    }
+
+    .badge-leader { background: rgba(16, 185, 129, 0.2); color: var(--leader); }
+    .badge-rank { background: rgba(139, 92, 246, 0.15); color: var(--purple); }
+
+    .row-model {
+      font-size: 15px;
+      color: var(--text3);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .row-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4.5px;
+    }
+
+    .row-status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 15px;
+      color: var(--text3);
+    }
+
+    .st-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--text3);
+    }
+
+    .st-dot.running { background: var(--secretary); animation: pulse 1s infinite; }
+    .st-dot.done { background: var(--leader); }
+
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+    .row-tokens {
+      font-size: 15px;
+      color: var(--text3);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Quick Assign Buttons */
+    .row-actions {
+      display: flex;
+      gap: 4.5px;
+      margin-top: 3px;
+    }
+
+    .q-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text3);
+      font-size: 13.5px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s;
+    }
+
+    .q-btn:hover { background: var(--bg-hover); color: var(--text); }
+    .q-btn.assign { color: var(--purple); border-color: rgba(139, 92, 246, 0.3); }
+    .q-btn.assign:hover { background: rgba(139, 92, 246, 0.1); }
+    .q-btn.config { color: var(--text2); border-color: rgba(136, 136, 160, 0.3); }
+    .q-btn.config:hover { background: rgba(136, 136, 160, 0.1); color: var(--text); }
+
+    /* ===== Config Modal ===== */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      animation: fadeIn 0.2s ease;
+    }
+
+    .modal-overlay.hidden { display: none; }
+
+    .modal {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      width: 420px;
+      max-width: 90vw;
+      overflow: hidden;
+      animation: modalIn 0.25s ease;
+    }
+
+    @keyframes modalIn {
+      from { opacity: 0; transform: translateY(16px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .modal-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .modal-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .modal-close {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text3);
+      font-size: 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-close:hover { background: var(--bg-hover); color: var(--text); }
+
+    .modal-body {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .form-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text2);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .form-input {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.15s;
+      font-family: inherit;
+    }
+
+    .form-input:focus { border-color: var(--purple); }
+    .form-input::placeholder { color: var(--text3); }
+
+    .form-select {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+      color: var(--text);
+      outline: none;
+      cursor: pointer;
+      -webkit-appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%238888a0' viewBox='0 0 16 16'%3E%3Cpath d='M8 11L3 6h10z'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+      padding-right: 32px;
+    }
+
+    .form-select:focus { border-color: var(--purple); }
+
+    .api-key-row {
+      display: flex;
+      gap: 6px;
+    }
+
+    .api-key-row .form-input { flex: 1; }
+
+    .toggle-vis {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text3);
+      font-size: 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .toggle-vis:hover { background: var(--bg-hover); color: var(--text); }
+
+    .form-hint {
+      font-size: 10px;
+      color: var(--text3);
+      margin-top: 2px;
+    }
+
+    .modal-footer {
+      padding: 14px 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .modal-btn {
+      padding: 8px 18px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: transparent;
+      font-size: 12px;
+      color: var(--text2);
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .modal-btn:hover { background: var(--bg-hover); color: var(--text); }
+
+    .modal-btn.primary {
+      background: var(--purple);
+      border-color: var(--purple);
+      color: #fff;
+    }
+    .modal-btn.primary:hover { filter: brightness(1.15); }
+
+    /* ===== CENTER: Leader Chat ===== */
+    .center {
+      width: 360px;
+      min-width: 240px;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .center-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .center-title {
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .center-sub {
+      font-size: 10px;
+      color: var(--text3);
+    }
+
+    .chat-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .msg {
+      display: flex;
+      gap: 8px;
+      animation: fadeIn 0.25s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .msg-av {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+
+    .msg-av.leader { background: rgba(16, 185, 129, 0.2); }
+    .msg-av.user { background: rgba(139, 92, 246, 0.2); }
+
+    .msg-bubble {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 13px;
+      font-size: 12px;
+      line-height: 1.7;
+      max-width: 300px;
+    }
+
+    .msg-bubble.leader-b {
+      border-left: 3px solid var(--leader);
+      background: rgba(16, 185, 129, 0.04);
+    }
+
+    .tag {
+      display: inline-block;
+      font-size: 9px;
+      padding: 1px 5px;
+      border-radius: 3px;
+      margin-right: 2px;
+      font-weight: 600;
+    }
+
+    .tag-dispatch { background: rgba(6, 182, 212, 0.2); color: var(--executor); }
+    .tag-approve { background: rgba(16, 185, 129, 0.2); color: var(--leader); }
+    .tag-reject { background: rgba(239, 68, 68, 0.2); color: var(--red); }
+
+    /* Dispatch buttons in chat */
+    .dispatch-row {
+      display: flex;
+      gap: 4px;
+      margin-top: 8px;
+      flex-wrap: wrap;
+    }
+
+    .d-btn {
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-size: 11px;
+      color: var(--text2);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .d-btn:hover { background: var(--bg-hover); color: var(--text); }
+    .d-btn.running { border-color: var(--purple); color: var(--purple); background: rgba(139, 92, 246, 0.08); }
+    .d-btn.done { border-color: var(--leader); color: var(--leader); }
+
+    .d-btn .spinner {
+      display: inline-block; width: 10px; height: 10px;
+      border: 2px solid rgba(139, 92, 246, 0.3); border-top-color: var(--purple);
+      border-radius: 50%; animation: spin 0.7s linear infinite;
+      vertical-align: middle; margin-right: 3px;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Input */
+    .input-area {
+      padding: 12px 18px;
+      border-top: 1px solid var(--border);
+    }
+
+    .input-row {
+      display: flex;
+      gap: 6px;
+    }
+
+    .input-row input {
+      flex: 1;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: var(--text);
+      outline: none;
+    }
+
+    .input-row input:focus { border-color: var(--leader); }
+    .input-row input::placeholder { color: var(--text3); }
+
+    .send-btn {
+      background: var(--leader);
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #fff;
+      cursor: pointer;
+    }
+
+    .send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* ===== RIGHT: Work Panel ===== */
+    .work-panel {
+      flex: 1;
+      min-width: 380px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-card);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .panel-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .panel-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+    }
+
+    .panel-name {
+      font-size: 17px;
+      font-weight: 600;
+    }
+
+    .panel-model-tag {
+      font-size: 12px;
+      padding: 3px 8px;
+      border-radius: 5px;
+      font-weight: 600;
+    }
+
+    .panel-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .pa-btn {
+      padding: 7px 16px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: transparent;
+      font-size: 13px;
+      color: var(--text2);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .pa-btn:hover { background: var(--bg-hover); color: var(--text); }
+    .pa-btn.assign { border-color: var(--purple); color: var(--purple); }
+    .pa-btn.assign:hover { background: rgba(139, 92, 246, 0.1); }
+    .pa-btn.pause { border-color: var(--secretary); color: var(--secretary); }
+    .pa-btn.stop { border-color: var(--red); color: var(--red); }
+    .pa-btn.stop:hover { background: rgba(239, 68, 68, 0.08); }
+
+    .panel-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px;
+    }
+
+    /* Panel content blocks */
+    .p-block {
+      margin-bottom: 24px;
+    }
+
+    .p-block-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text2);
+      margin-bottom: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .p-prompt {
+      font-size: 14px;
+      color: var(--text3);
+      line-height: 1.7;
+      padding: 14px 18px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      border-left: 3px solid var(--border);
+    }
+
+    .leader .p-prompt { border-left-color: var(--leader); }
+    .executor .p-prompt { border-left-color: var(--executor); }
+    .coder .p-prompt { border-left-color: var(--coder); }
+    .secretary .p-prompt { border-left-color: var(--secretary); }
+    .reviewer .p-prompt { border-left-color: var(--reviewer); }
+
+    .p-response {
+      font-size: 15px;
+      line-height: 1.8;
+      color: var(--text);
+      padding: 18px 22px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      white-space: pre-wrap;
+      min-height: 140px;
+    }
+
+    .p-response.empty {
+      color: var(--text3);
+      font-style: italic;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 120px;
+    }
+
+    .thinking {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text2);
+      font-size: 14px;
+    }
+
+    .t-dots {
+      display: flex;
+      gap: 4px;
+    }
+
+    .t-dots span {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--purple);
+      animation: bounce 1.4s infinite;
+    }
+
+    .t-dots span:nth-child(2) { animation-delay: 0.2s; }
+    .t-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+    @keyframes bounce {
+      0%, 80%, 100% { transform: translateY(0); }
+      40% { transform: translateY(-4px); }
+    }
+
+    /* Stats row in panel */
+    .p-stats {
+      display: flex;
+      gap: 20px;
+      font-size: 13px;
+      color: var(--text3);
+    }
+
+    .p-stat {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .p-stat-val {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    /* Config status in panel */
+    .p-config-status {
+      margin-top: 14px;
+      padding: 14px 18px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 13px;
+    }
+
+    .p-config-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 0;
+    }
+
+    .p-config-key { color: var(--text3); }
+    .p-config-val { color: var(--text); font-weight: 600; font-size: 13px; }
+    .p-config-val.masked { font-family: monospace; letter-spacing: 1px; }
+    .p-config-val.connected { color: var(--leader); }
+    .p-config-val.disconnected { color: var(--text3); }
+
+    /* Empty work panel */
+    .panel-empty {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: var(--text3);
+      gap: 14px;
+    }
+
+    .panel-empty-icon {
+      font-size: 56px;
+      opacity: 0.3;
+    }
+
+    .panel-empty-text {
+      font-size: 16px;
+    }
+
+    .panel-empty-hint {
+      font-size: 13px;
+      color: var(--text3);
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- LEFT: Agent List -->
+    <div class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <div class="logo-row">
+          <div class="logo-icon">⚡</div>
+          <div class="logo-text">AgentForge</div>
+        </div>
+
+        <!-- Priority Ranking -->
+        <div class="priority-section">
+          <div class="priority-header">
+            <span class="priority-label">🏆 模型优先级排序</span>
+            <span class="priority-hint">拖拽调整顺序</span>
+          </div>
+          <div class="ranking-list" id="rankingList">
+            <!-- rendered by JS -->
+          </div>
+        </div>
+
+        <!-- Token Monitor -->
+        <div class="token-bar">
+          <div class="tk-item"><div class="tk-dot" style="background:var(--leader)"></div><span class="tk-name">GLM</span><span class="tk-val" id="tkGLM">0</span></div>
+          <div class="tk-item"><div class="tk-dot" style="background:var(--executor)"></div><span class="tk-name">MM</span><span class="tk-val" id="tkMM">0</span></div>
+          <div class="tk-item"><div class="tk-dot" style="background:var(--coder)"></div><span class="tk-name">Kimi</span><span class="tk-val" id="tkKimi">0</span></div>
+          <div class="tk-item"><div class="tk-dot" style="background:var(--secretary)"></div><span class="tk-name">Doubao</span><span class="tk-val" id="tkDoubao">0</span></div>
+          <div class="tk-item"><div class="tk-dot" style="background:var(--reviewer)"></div><span class="tk-name">Qwen</span><span class="tk-val" id="tkQwen">0</span></div>
+          <div class="tk-item" style="border-left:1px solid var(--border);padding-left:6px;"><span class="tk-name">Σ</span><span class="tk-val" id="tkTotal" style="color:var(--purple)">0</span></div>
+        </div>
+      </div>
+
+      <!-- Agent Rows -->
+      <div class="agent-list" id="agentList">
+        <!-- rendered by JS -->
+      </div>
+    </div>
+
+    <!-- Resizer 1 -->
+    <div class="resizer" id="resizer1"></div>
+
+    <!-- CENTER: Leader Chat -->
+    <div class="center" id="centerPanel">
+      <div class="center-header">
+        <div>
+          <div class="center-title">👑 Leader 对话</div>
+          <div class="center-sub">跟 GLM-5.1 说需求，它来调度团队</div>
+        </div>
+      </div>
+
+      <div class="chat-area" id="chatArea">
+        <div class="msg">
+          <div class="msg-av leader">👑</div>
+          <div class="msg-bubble leader-b">
+            我是团队 Leader，你只需要告诉我需求。<br><br>
+            我会自动分析 → 制定策略 → 调度团队 → 汇总结果。<br>
+            你也可以点击左侧 Agent 的 📋 手动分配，或 ⚙️ 配置模型。
+          </div>
+        </div>
+      </div>
+
+      <div class="input-area">
+        <div class="input-row">
+          <input type="text" id="taskInput" placeholder="跟 Leader 说需求..." onkeypress="if(event.key==='Enter')runTask()" />
+          <button class="send-btn" id="runBtn" onclick="runTask()">发送</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Resizer 2 -->
+    <div class="resizer" id="resizer2"></div>
+
+    <!-- RIGHT: Work Panel -->
+    <div class="work-panel" id="workPanel">
+      <div class="panel-empty" id="panelEmpty">
+        <div class="panel-empty-icon">⚡</div>
+        <div class="panel-empty-text">选择一个 Agent 查看工作详情</div>
+        <div class="panel-empty-hint">点击左侧列表 或 输入任务开始协作</div>
+      </div>
+
+      <div id="panelContent" style="display:none;flex:1;flex-direction:column;">
+        <div class="panel-header" id="panelHeader">
+          <!-- filled by JS -->
+        </div>
+        <div class="panel-body" id="panelBody">
+          <!-- filled by JS -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Config Modal -->
+  <div class="modal-overlay hidden" id="configModal" onclick="if(event.target===this)closeConfig()">
+    <div class="modal">
+      <div class="modal-header">
+        <div class="modal-title" id="modalTitle">
+          <!-- filled by JS -->
+        </div>
+        <button class="modal-close" onclick="closeConfig()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label">大模型选择</label>
+          <select class="form-select" id="cfgModelSelect">
+            <option value="MiniMax-M2.7-highspeed">MiniMax-M2.7 HighSpeed</option>
+            <option value="doubao-seed-2.0-pro">doubao-seed-2.0-pro (火山引擎)</option>
+            <option value="doubao-seed-2.0-code">doubao-seed-2.0-code (火山引擎)</option>
+            <option value="glm-5.1">glm-5.1 (火山引擎)</option>
+            <option value="kimi-k2.6">kimi-k2.6 (火山引擎)</option>
+            <option value="qwen3.6-plus">qwen3.6-plus (阿里百炼)</option>
+            <option value="custom">自定义模型...</option>
+          </select>
+          <input class="form-input" id="cfgCustomModel" style="display:none" placeholder="输入自定义模型名称" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">API Endpoint (可选)</label>
+          <input class="form-input" id="cfgEndpoint" placeholder="https://api.example.com/v1/chat/completions" />
+          <span class="form-hint">留空使用模型默认端点，支持 OpenAI 兼容格式</span>
+        </div>
+        <div class="form-group">
+          <label class="form-label">API Key</label>
+          <div class="api-key-row">
+            <input class="form-input" id="cfgApiKey" type="password" placeholder="sk-xxxxxxxx" />
+            <button class="toggle-vis" id="cfgToggleVis" onclick="toggleApiKeyVis()">👁</button>
+          </div>
+          <span class="form-hint">密钥仅保存在浏览器本地，不会上传到任何服务器</span>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="modal-btn" onclick="closeConfig()">取消</button>
+        <button class="modal-btn" onclick="resetConfig()">重置</button>
+        <button class="modal-btn primary" onclick="saveConfig()">保存配置</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ===== BACKEND CONNECTION =====
+    const API_BASE = window.location.origin; // 同源部署时自动检测，否则改成 'http://localhost:3210'
+    let backendReady = false;
+
+    async function checkBackend() {
+      try {
+        const resp = await fetch(`${API_BASE}/api/models`);
+        if (resp.ok) {
+          const data = await resp.json();
+          backendReady = true;
+          // 标记后端已配置的模型
+          data.models.forEach(m => {
+            if (m.configured && AGENTS_BY_MODEL[m.id]) {
+              AGENTS_BY_MODEL[m.id]._backendConfigured = true;
+            }
+          });
+          console.log('[AgentForge] 后端已连接，可用模型:', data.models.filter(m => m.configured).map(m => m.name));
+        }
+      } catch(e) {
+        console.warn('[AgentForge] 后端未连接，将使用前端 API Key 配置');
+      }
+    }
+
+    // ===== SSE 流式请求 =====
+    async function streamChat({ modelId, messages, apiKey, baseUrl, customModel, agentId, temperature, maxTokens, onChunk, onDone, onError }) {
+      try {
+        const resp = await fetch(`${API_BASE}/api/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ modelId, messages, apiKey, baseUrl, customModel, agentId, temperature, maxTokens }),
+        });
+
+        if (!resp.ok) {
+          const err = await resp.text();
+          onError && onError(err);
+          return;
+        }
+
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let totalTokens = 0;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed || !trimmed.startsWith('data:')) continue;
+            const data = trimmed.slice(5).trim();
+            try {
+              const json = JSON.parse(data);
+              if (json.type === 'chunk') {
+                totalTokens += json.content.length;
+                onChunk && onChunk(json.content, json.agentId);
+              } else if (json.type === 'done') {
+                onDone && onDone(json.agentId, json.tokens || totalTokens);
+              } else if (json.type === 'error') {
+                onError && onError(json.error, json.agentId);
+              }
+            } catch(e) {}
+          }
+        }
+      } catch(e) {
+        onError && onError(e.message);
+      }
+    }
+
+    // ===== DISPATCH 流式请求 =====
+    async function streamDispatch({ task, agents, rankOrder, onEvent }) {
+      try {
+        const resp = await fetch(`${API_BASE}/api/dispatch`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ task, agents, rankOrder }),
+        });
+
+        if (!resp.ok) {
+          const err = await resp.text();
+          onEvent && onEvent({ type: 'error', error: err });
+          return;
+        }
+
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed || !trimmed.startsWith('data:')) continue;
+            const data = trimmed.slice(5).trim();
+            try {
+              const json = JSON.parse(data);
+              onEvent && onEvent(json);
+            } catch(e) {}
+          }
+        }
+      } catch(e) {
+        onEvent && onEvent({ type: 'error', error: e.message });
+      }
+    }
+
+    // ===== AGENT DEFINITIONS =====
+    const AGENTS_BY_MODEL = {}; // 将在 AGENTS 定义后填充
+    const MODEL_OPTIONS = {
+      'MiniMax-M2.7-highspeed': 'MiniMax-M2.7 HighSpeed',
+      'doubao-seed-2.0-pro': 'doubao-seed-2.0-pro',
+      'doubao-seed-2.0-code': 'doubao-seed-2.0-code',
+      'glm-5.1': 'glm-5.1',
+      'kimi-k2.6': 'kimi-k2.6',
+      'qwen3.6-plus': 'qwen3.6-plus',
+      'custom': '自定义'
+    };
+
+    const AGENTS = {
+      leader: { name: 'Leader', emoji: '👑', model: 'glm-5.1', modelLabel: 'glm-5.1', role: '统筹决策 + 深度分析', color: 'var(--leader)', cls: 'leader',
+        prompt: '你是团队 Leader，负责：\n1. 分析用户需求，制定策略\n2. 调度各 Agent 分配工作\n3. 深度分析和专业判断\n4. 汇总结果，输出最终结论' },
+      executor: { name: '执行 · 主力', emoji: '⚙️', model: 'MiniMax-M2.7-highspeed', modelLabel: 'MiniMax-M2.7 HighSpeed', role: '数据处理、批量执行', color: 'var(--executor)', cls: 'executor',
+        prompt: '你是执行主力，负责：\n1. 数据清洗、格式转换\n2. 批量 API 调用\n3. 自动化流程执行\n4. 搜索和信息整理\n\n你干最多的活，性价比之王' },
+      coder: { name: '编程', emoji: '💻', model: 'doubao-seed-2.0-code', modelLabel: 'doubao-seed-2.0-code', role: '代码实现、架构设计', color: 'var(--coder)', cls: 'coder',
+        prompt: '你是资深程序员，负责：\n1. 代码实现\n2. 架构设计\n3. 技术方案\n4. 代码审查' },
+      secretary: { name: '秘书', emoji: '📝', model: 'doubao-seed-2.0-pro', modelLabel: 'doubao-seed-2.0-pro', role: '沟通协调、结果整理', color: 'var(--secretary)', cls: 'secretary',
+        prompt: '你是贴心秘书，负责：\n1. 沟通协调\n2. 结果整理和格式化\n3. 任务跟进\n4. 信息归纳' },
+      reviewer: { name: '审核', emoji: '🔍', model: 'qwen3.6-plus', modelLabel: 'qwen3.6-plus', role: '质量审核、风险把控', color: 'var(--reviewer)', cls: 'reviewer',
+        prompt: '你是质量审核员，负责：\n1. 结果校验\n2. 风险把控\n3. 质量评分\n4. 问题反馈和改进建议' }
+    };
+
+    let tokenCounts = { leader: 0, executor: 0, coder: 0, secretary: 0, reviewer: 0 };
+    let agentState = { leader: 'idle', executor: 'idle', coder: 'idle', secretary: 'idle', reviewer: 'idle' };
+    let agentResponses = { leader: '', executor: '', coder: '', secretary: '', reviewer: '' };
+    // Priority ranking order (index = priority rank, 0 = highest)
+    let rankOrder = ['executor', 'coder', 'leader', 'reviewer', 'secretary'];
+    let selectedAgent = 'leader';
+
+    // Agent configs (API Key + model override)
+    let agentConfigs = {};
+
+    // 填充 AGENTS_BY_MODEL 映射
+    for (const [id, a] of Object.entries(AGENTS)) {
+      AGENTS_BY_MODEL[a.model] = a;
+    }
+
+    // Load configs from localStorage
+    function loadConfigs() {
+      try {
+        const saved = localStorage.getItem('agentforge_configs');
+        if (saved) agentConfigs = JSON.parse(saved);
+        const savedRank = localStorage.getItem('agentforge_rank');
+        if (savedRank) rankOrder = JSON.parse(savedRank);
+      } catch(e) {}
+      // Apply saved model labels to AGENTS
+      for (const [id, cfg] of Object.entries(agentConfigs)) {
+        if (cfg.model && AGENTS[id]) {
+          AGENTS[id].model = cfg.model;
+          AGENTS[id].modelLabel = cfg.customModelLabel || MODEL_OPTIONS[cfg.model] || cfg.model;
+        }
+      }
+    }
+
+    function saveConfigsToStorage() {
+      try {
+        localStorage.setItem('agentforge_configs', JSON.stringify(agentConfigs));
+        localStorage.setItem('agentforge_rank', JSON.stringify(rankOrder));
+      } catch(e) {}
+    }
+
+    function getRankOf(agentId) {
+      const idx = rankOrder.indexOf(agentId);
+      return idx >= 0 ? idx + 1 : rankOrder.length;
+    }
+
+    const TK_MAP = { leader: 'tkGLM', executor: 'tkMM', coder: 'tkKimi', secretary: 'tkDoubao', reviewer: 'tkQwen' };
+
+    // ===== RENDER PRIORITY RANKING =====
+    function renderRanking() {
+      const list = document.getElementById('rankingList');
+      const rankClasses = ['top1', 'top2', 'top3', 'top4', 'top5'];
+      list.innerHTML = rankOrder.map((id, i) => {
+        const a = AGENTS[id];
+        return `
+          <div class="rank-item" draggable="true" data-agent="${id}" data-rank="${i}">
+            <div class="rank-num ${rankClasses[i] || 'top5'}">${i + 1}</div>
+            <div class="rank-dot" style="background:${a.color}"></div>
+            <div class="rank-info">
+              <div class="rank-model">${a.emoji} ${a.modelLabel}</div>
+              <div class="rank-role">${a.name} · ${a.role}</div>
+            </div>
+            <div class="rank-grip">⠿</div>
+          </div>`;
+      }).join('');
+
+      // Bind drag events
+      initRankingDrag();
+    }
+
+    function initRankingDrag() {
+      const list = document.getElementById('rankingList');
+      let dragItem = null;
+
+      list.querySelectorAll('.rank-item').forEach(item => {
+        item.addEventListener('dragstart', e => {
+          dragItem = item;
+          item.classList.add('dragging');
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', item.dataset.agent);
+        });
+
+        item.addEventListener('dragend', () => {
+          dragItem = null;
+          list.querySelectorAll('.rank-item').forEach(el => {
+            el.classList.remove('dragging', 'drag-over');
+          });
+        });
+
+        item.addEventListener('dragover', e => {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          if (dragItem && dragItem !== item) {
+            item.classList.add('drag-over');
+          }
+        });
+
+        item.addEventListener('dragleave', () => {
+          item.classList.remove('drag-over');
+        });
+
+        item.addEventListener('drop', e => {
+          e.preventDefault();
+          item.classList.remove('drag-over');
+          if (!dragItem || dragItem === item) return;
+
+          const fromId = dragItem.dataset.agent;
+          const toId = item.dataset.agent;
+          const fromIdx = rankOrder.indexOf(fromId);
+          const toIdx = rankOrder.indexOf(toId);
+
+          if (fromIdx >= 0 && toIdx >= 0) {
+            rankOrder.splice(fromIdx, 1);
+            rankOrder.splice(toIdx, 0, fromId);
+            saveConfigsToStorage();
+            renderRanking();
+            renderAgentList();
+            if (selectedAgent) renderPanel();
+          }
+        });
+      });
+    }
+
+    // ===== RENDER AGENT LIST =====
+    function renderAgentList() {
+      const list = document.getElementById('agentList');
+      const order = ['leader', 'executor', 'coder', 'secretary', 'reviewer'];
+      list.innerHTML = order.map(id => {
+        const a = AGENTS[id];
+        const cfg = agentConfigs[id] || {};
+        const hasKey = !!cfg.apiKey;
+        const modelDisplay = a.modelLabel;
+        const rank = getRankOf(id);
+        return `
+          <div class="agent-row ${a.cls} ${selectedAgent === id ? 'active' : ''}" onclick="selectAgent('${id}')">
+            <div class="row-avatar">${a.emoji}</div>
+            <div class="row-info">
+              <div class="row-name">${a.name} ${id === 'leader' ? '<span class="badge badge-leader">LEADER</span>' : ''} <span class="badge badge-rank">P${rank}</span></div>
+              <div class="row-model">${modelDisplay} · ${a.role} ${hasKey ? '🔑' : ''}</div>
+            </div>
+            <div class="row-right">
+              <div class="row-status"><span class="st-dot ${agentState[id] === 'running' ? 'running' : agentState[id] === 'done' ? 'done' : ''}" id="st-${id}"></span><span id="stt-${id}">${agentState[id] === 'idle' ? '待命' : agentState[id] === 'running' ? '执行中' : agentState[id] === 'paused' ? '已暂停' : '已完成'}</span></div>
+              <div class="row-tokens" id="rtk-${id}">${tokenCounts[id].toLocaleString()} tk</div>
+              <div class="row-actions">
+                <button class="q-btn config" onclick="event.stopPropagation();openConfig('${id}')" title="配置">⚙️</button>
+                <button class="q-btn assign" onclick="event.stopPropagation();manualAssign('${id}')" title="分配">📋</button>
+                ${id !== 'leader' ? `<button class="q-btn" onclick="event.stopPropagation();stopAgent('${id}')" title="停止">⏹</button>` : ''}
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function updateTkBar() {
+      let total = 0;
+      for (const [a, elId] of Object.entries(TK_MAP)) {
+        document.getElementById(elId).textContent = tokenCounts[a].toLocaleString();
+        const rtkEl = document.getElementById(`rtk-${a}`);
+        if (rtkEl) rtkEl.textContent = tokenCounts[a].toLocaleString() + ' tk';
+        total += tokenCounts[a];
+      }
+      document.getElementById('tkTotal').textContent = total.toLocaleString();
+    }
+
+    function setSt(agent, status, text) {
+      const dot = document.getElementById(`st-${agent}`);
+      const txt = document.getElementById(`stt-${agent}`);
+      if (dot) dot.className = `st-dot ${status}`;
+      if (txt) txt.textContent = text;
+    }
+
+    function selectAgent(agent) {
+      selectedAgent = agent;
+      document.querySelectorAll('.agent-row').forEach(r => r.classList.remove('active'));
+      const row = document.querySelector(`.agent-row.${agent}`);
+      if (row) row.classList.add('active');
+      renderPanel();
+    }
+
+    function renderPanel() {
+      const a = AGENTS[selectedAgent];
+      const cfg = agentConfigs[selectedAgent] || {};
+      const empty = document.getElementById('panelEmpty');
+      const content = document.getElementById('panelContent');
+      const header = document.getElementById('panelHeader');
+      const body = document.getElementById('panelBody');
+
+      empty.style.display = 'none';
+      content.style.display = 'flex';
+
+      const hasKey = !!cfg.apiKey;
+      const maskedKey = cfg.apiKey ? cfg.apiKey.slice(0, 6) + '•••••' + cfg.apiKey.slice(-4) : '';
+      const rank = getRankOf(selectedAgent);
+      const rankLabels = ['最高优先', '高优先', '中优先', '低优先', '最低优先'];
+
+      header.innerHTML = `
+        <div class="panel-title">
+          <div class="panel-icon" style="background:${a.color}22">${a.emoji}</div>
+          <div>
+            <div class="panel-name">${a.name}</div>
+            <span class="panel-model-tag" style="background:${a.color}18;color:${a.color}">${a.modelLabel}</span>
+            <span class="panel-model-tag" style="background:rgba(139,92,246,0.12);color:var(--purple);margin-left:4px">P${rank} · ${rankLabels[rank - 1] || ''}</span>
+          </div>
+        </div>
+        <div class="panel-actions">
+          <button class="pa-btn" onclick="openConfig('${selectedAgent}')" style="border-color:var(--text3);color:var(--text2)">⚙️ 配置</button>
+          <button class="pa-btn assign" onclick="manualAssign('${selectedAgent}')">📋 分配任务</button>
+          ${selectedAgent !== 'leader' ? `<button class="pa-btn pause" onclick="pauseAgent('${selectedAgent}')">⏸ 暂停</button>` : ''}
+          ${selectedAgent !== 'leader' ? `<button class="pa-btn stop" onclick="stopAgent('${selectedAgent}')">⏹ 停止</button>` : ''}
+        </div>
+      `;
+
+      const resp = agentResponses[selectedAgent];
+      const state = agentState[selectedAgent];
+      let respHtml = '';
+
+      if (state === 'running') {
+        respHtml = `<div class="thinking"><span>思考中</span><div class="t-dots"><span></span><span></span><span></span></div></div>`;
+      } else if (resp) {
+        respHtml = resp;
+      } else {
+        respHtml = `<div class="p-response empty">等待分配任务...</div>`;
+      }
+
+      body.innerHTML = `
+        <div class="p-block">
+          <div class="p-block-title">角色设定</div>
+          <div class="p-prompt ${a.cls}">${a.prompt.replace(/\n/g, '<br>')}</div>
+        </div>
+        <div class="p-block">
+          <div class="p-block-title">工作输出</div>
+          ${state === 'running' ? `<div class="p-response">${respHtml}</div>` : (resp ? `<div class="p-response">${resp}</div>` : respHtml)}
+        </div>
+        <div class="p-block">
+          <div class="p-block-title">状态</div>
+          <div class="p-stats">
+            <div class="p-stat">Token: <span class="p-stat-val">${tokenCounts[selectedAgent].toLocaleString()}</span></div>
+            <div class="p-stat">状态: <span class="p-stat-val">${state === 'idle' ? '待命' : state === 'running' ? '执行中' : state === 'paused' ? '已暂停' : '已完成'}</span></div>
+            <div class="p-stat">优先级: <span class="p-stat-val">P${rank} · ${rankLabels[rank - 1] || ''}</span></div>
+          </div>
+          <div class="p-config-status">
+            <div class="p-config-row">
+              <span class="p-config-key">模型</span>
+              <span class="p-config-val">${a.modelLabel}</span>
+            </div>
+            <div class="p-config-row">
+              <span class="p-config-key">API Key</span>
+              <span class="p-config-val masked ${hasKey ? 'connected' : 'disconnected'}">${hasKey ? maskedKey : '未配置'}</span>
+            </div>
+            ${cfg.endpoint ? `<div class="p-config-row"><span class="p-config-key">Endpoint</span><span class="p-config-val" style="font-size:10px;word-break:break-all">${cfg.endpoint}</span></div>` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    // ===== CONFIG MODAL =====
+    let configTarget = null;
+
+    function openConfig(agentId) {
+      configTarget = agentId;
+      const a = AGENTS[agentId];
+      const cfg = agentConfigs[agentId] || {};
+
+      document.getElementById('modalTitle').innerHTML = `${a.emoji} ${a.name} · 模型配置`;
+
+      const sel = document.getElementById('cfgModelSelect');
+      sel.value = cfg.model || a.model;
+
+      const customInput = document.getElementById('cfgCustomModel');
+      if (sel.value === 'custom') {
+        customInput.style.display = 'block';
+        customInput.value = cfg.customModelLabel || '';
+      } else {
+        customInput.style.display = 'none';
+        customInput.value = '';
+      }
+
+      document.getElementById('cfgEndpoint').value = cfg.endpoint || '';
+      document.getElementById('cfgApiKey').value = cfg.apiKey || '';
+      document.getElementById('cfgApiKey').type = 'password';
+      document.getElementById('cfgToggleVis').textContent = '👁';
+
+      document.getElementById('configModal').classList.remove('hidden');
+    }
+
+    function closeConfig() {
+      document.getElementById('configModal').classList.add('hidden');
+      configTarget = null;
+    }
+
+    function toggleApiKeyVis() {
+      const input = document.getElementById('cfgApiKey');
+      const btn = document.getElementById('cfgToggleVis');
+      if (input.type === 'password') {
+        input.type = 'text';
+        btn.textContent = '🔒';
+      } else {
+        input.type = 'password';
+        btn.textContent = '👁';
+      }
+    }
+
+    // Show/hide custom model input
+    document.getElementById('cfgModelSelect').addEventListener('change', function() {
+      document.getElementById('cfgCustomModel').style.display = this.value === 'custom' ? 'block' : 'none';
+    });
+
+    function saveConfig() {
+      if (!configTarget) return;
+      const model = document.getElementById('cfgModelSelect').value;
+      const customModel = document.getElementById('cfgCustomModel').value.trim();
+      const endpoint = document.getElementById('cfgEndpoint').value.trim();
+      const apiKey = document.getElementById('cfgApiKey').value.trim();
+
+      const cfg = { model, endpoint, apiKey };
+      if (model === 'custom' && customModel) {
+        cfg.customModelLabel = customModel;
+      }
+
+      agentConfigs[configTarget] = cfg;
+
+      // Update AGENT display
+      AGENTS[configTarget].model = model;
+      AGENTS[configTarget].modelLabel = model === 'custom' ? (customModel || '自定义') : (MODEL_OPTIONS[model] || model);
+
+      saveConfigsToStorage();
+      renderRanking();
+      renderAgentList();
+      renderPanel();
+      closeConfig();
+    }
+
+    function resetConfig() {
+      if (!configTarget) return;
+      const defaults = {
+        leader: 'glm-5.1',
+        executor: 'minimax',
+        coder: 'kimi-2.6',
+        secretary: 'doubao',
+        reviewer: 'qwen-3.6-plus'
+      };
+      const defaultModel = defaults[configTarget];
+      document.getElementById('cfgModelSelect').value = defaultModel;
+      document.getElementById('cfgCustomModel').style.display = 'none';
+      document.getElementById('cfgEndpoint').value = '';
+      document.getElementById('cfgApiKey').value = '';
+    }
+
+    // ===== CHAT =====
+    function addLeaderMsg(html) {
+      const area = document.getElementById('chatArea');
+      const div = document.createElement('div');
+      div.className = 'msg';
+      div.innerHTML = `<div class="msg-av leader">👑</div><div class="msg-bubble leader-b">${html}</div>`;
+      area.appendChild(div);
+      area.scrollTop = area.scrollHeight;
+    }
+
+    function addUserMsg(text) {
+      const area = document.getElementById('chatArea');
+      const div = document.createElement('div');
+      div.className = 'msg';
+      div.innerHTML = `<div class="msg-av user">🧑</div><div class="msg-bubble">${text}</div>`;
+      area.appendChild(div);
+      area.scrollTop = area.scrollHeight;
+    }
+
+    function simulateTokens(agent, min, max) {
+      const t = Math.floor(Math.random() * (max - min) + min);
+      tokenCounts[agent] += t;
+      updateTkBar();
+    }
+
+    async function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+    // Work controls — 真实后端调用
+    async function manualAssign(agent) {
+      if (agentState[agent] === 'running') return;
+
+      // 检查后端
+      if (!backendReady) await checkBackend();
+
+      const a = AGENTS[agent];
+      const cfg = buildAgentConfig(agent);
+
+      agentState[agent] = 'running';
+      agentResponses[agent] = '';
+      setSt(agent, 'running', '执行中');
+      selectAgent(agent);
+      renderAgentList();
+      renderPanel();
+      addLeaderMsg(`<span class="tag tag-dispatch">手动调度</span> ${a.emoji} ${a.name} (${a.modelLabel}) 开始执行`);
+
+      const messages = [
+        { role: 'system', content: a.prompt },
+        { role: 'user', content: '请执行你负责的工作内容。' }
+      ];
+
+      let fullText = '';
+
+      await streamChat({
+        modelId: cfg.modelId,
+        apiKey: cfg.apiKey,
+        baseUrl: cfg.baseUrl,
+        customModel: cfg.customModel,
+        agentId: agent,
+        messages,
+        onChunk: (content) => {
+          fullText += content;
+          agentResponses[agent] = fullText;
+          renderPanel();
+        },
+        onDone: (agentId, tokens) => {
+          tokenCounts[agent] += tokens;
+          updateTkBar();
+          agentState[agent] = 'idle';
+          setSt(agent, 'done', '已完成');
+          renderAgentList();
+          renderPanel();
+        },
+        onError: (error) => {
+          agentState[agent] = 'idle';
+          agentResponses[agent] = `❌ 错误: ${error}`;
+          setSt(agent, '', '出错');
+          renderAgentList();
+          renderPanel();
+          addLeaderMsg(`<span class="tag tag-reject">❌ 错误</span> ${a.emoji} ${a.name}: ${error.slice(0, 200)}`);
+        }
+      });
+    }
+
+    function pauseAgent(agent) {
+      if (agentState[agent] === 'running') {
+        agentState[agent] = 'paused';
+        setSt(agent, '', '已暂停');
+        addLeaderMsg(`<span class="tag tag-reject">⏸ 暂停</span> ${AGENTS[agent].emoji} ${AGENTS[agent].name}`);
+        renderAgentList();
+        renderPanel();
+      }
+    }
+
+    function stopAgent(agent) {
+      agentState[agent] = 'idle';
+      agentResponses[agent] = '⏹ 已停止';
+      setSt(agent, '', '已停止');
+      addLeaderMsg(`<span class="tag tag-reject">⏹ 停止</span> ${AGENTS[agent].emoji} ${AGENTS[agent].name}`);
+      renderAgentList();
+      renderPanel();
+    }
+
+    // Build agent config for backend
+    function buildAgentConfig(agentId) {
+      const a = AGENTS[agentId];
+      const cfg = agentConfigs[agentId] || {};
+      return {
+        modelId: cfg.model || a.model,
+        apiKey: cfg.apiKey || '',
+        baseUrl: cfg.endpoint || '',
+        customModel: cfg.model === 'custom' ? (cfg.customModelLabel || '') : '',
+        prompt: a.prompt,
+      };
+    }
+
+    // Build priority dispatch description
+    function buildPriorityDesc() {
+      return rankOrder.map((id, i) => {
+        const a = AGENTS[id];
+        const rankLabels = ['🔴', '🟠', '🟡', '🔵', '⚪'];
+        return `${rankLabels[i]} P${i + 1} ${a.emoji} ${a.modelLabel} (${a.name})`;
+      }).join('<br>');
+    }
+
+    // 判断是否有可用的 API Key（前端配置或后端预配）
+    function hasAvailableKey(agentId) {
+      const cfg = agentConfigs[agentId] || {};
+      if (cfg.apiKey) return true;
+      const a = AGENTS[agentId];
+      const modelId = cfg.model || a.model;
+      return !!AGENTS_BY_MODEL[modelId]?._backendConfigured;
+    }
+
+    // Main flow — 真实后端调用
+    async function runTask() {
+      const input = document.getElementById('taskInput');
+      const task = input.value.trim();
+      if (!task) return;
+      input.value = '';
+      document.getElementById('runBtn').disabled = true;
+      addUserMsg(task);
+
+      // 检查后端是否可用
+      if (!backendReady) {
+        await checkBackend();
+      }
+
+      // 构建各 Agent 配置
+      const agentsConfig = {};
+      for (const id of Object.keys(AGENTS)) {
+        agentsConfig[id] = buildAgentConfig(id);
+      }
+
+      // 设置所有 Agent 状态
+      agentState.leader = 'running';
+      agentResponses.leader = '';
+      for (const id of Object.keys(AGENTS)) {
+        if (id !== 'leader') {
+          agentState[id] = 'idle';
+          agentResponses[id] = '';
+        }
+      }
+      setSt('leader', 'running', '分析中');
+      selectAgent('leader');
+      renderAgentList();
+      renderPanel();
+
+      // 使用 /api/dispatch 端点流式获取
+      let leaderText = '';
+      let workerTexts = {};
+      let summaryText = '';
+      let currentPhase = 'leader';
+
+      await streamDispatch({
+        task,
+        agents: agentsConfig,
+        rankOrder,
+        onEvent: (event) => {
+          if (event.type === 'phase') {
+            if (event.phase === 'leader') {
+              currentPhase = 'leader';
+            } else if (event.phase === 'workers') {
+              currentPhase = 'workers';
+              addLeaderMsg(`<span class="tag tag-approve">✅ 调度完成</span> 开始并行执行`);
+              // 标记所有 worker 为 running
+              (event.agents || []).forEach(aid => {
+                agentState[aid] = 'running';
+                agentResponses[aid] = '';
+                setSt(aid, 'running', '执行中');
+              });
+              renderAgentList();
+              renderPanel();
+            } else if (event.phase === 'summary') {
+              currentPhase = 'summary';
+              agentState.leader = 'running';
+              setSt('leader', 'running', '汇总中');
+              renderAgentList();
+              renderPanel();
+              addLeaderMsg('各 Agent 已完成，正在汇总...');
+            } else if (event.phase === 'complete') {
+              // 全部完成
+              agentState.leader = 'idle';
+              setSt('leader', 'done', '已完成');
+              selectAgent('leader');
+              renderAgentList();
+              renderPanel();
+              document.getElementById('runBtn').disabled = false;
+            }
+          } else if (event.type === 'chunk') {
+            const aid = event.agentId;
+            const content = event.content;
+
+            if (aid === 'leader') {
+              leaderText += content;
+              agentResponses.leader = leaderText;
+              renderPanel();
+            } else if (aid === 'leader-summary') {
+              summaryText += content;
+              agentResponses.leader = leaderText + '\n\n---\n\n📊 <strong>最终汇总</strong>\n' + summaryText;
+              renderPanel();
+            } else {
+              // Worker
+              if (!workerTexts[aid]) workerTexts[aid] = '';
+              workerTexts[aid] += content;
+              agentResponses[aid] = workerTexts[aid];
+              if (selectedAgent === aid) renderPanel();
+            }
+          } else if (event.type === 'done') {
+            const aid = event.agentId;
+            const tokens = event.tokens || 0;
+            if (aid && AGENTS[aid]) {
+              tokenCounts[aid] += tokens;
+              updateTkBar();
+            }
+            if (aid !== 'leader' && aid !== 'leader-summary' && AGENTS[aid]) {
+              agentState[aid] = 'idle';
+              setSt(aid, 'done', '已完成');
+              renderAgentList();
+              if (selectedAgent === aid) renderPanel();
+            }
+          } else if (event.type === 'error') {
+            const aid = event.agentId;
+            const errorMsg = event.error || '未知错误';
+            console.error(`[AgentForge] Agent ${aid} 错误:`, errorMsg);
+            if (aid && AGENTS[aid]) {
+              agentState[aid] = 'idle';
+              agentResponses[aid] = `❌ 错误: ${errorMsg}`;
+              setSt(aid, '', '出错');
+              renderAgentList();
+              if (selectedAgent === aid) renderPanel();
+            }
+            addLeaderMsg(`<span class="tag tag-reject">❌ 错误</span> ${aid ? (AGENTS[aid]?.emoji + ' ' + AGENTS[aid]?.name) : '未知'}: ${errorMsg.slice(0, 200)}`);
+            if (currentPhase === 'leader') {
+              document.getElementById('runBtn').disabled = false;
+            }
+          }
+        }
+      });
+
+      // 如果 dispatch 结束但按钮还是禁用，确保恢复
+      document.getElementById('runBtn').disabled = false;
+    }
+
+    async function confirmDispatch() {
+      // 保留兼容性，但主流程已通过 runTask 中的 dispatch 端点完成
+      // 此函数现在仅用于手动触发
+    }
+
+    // ===== RESIZER LOGIC =====
+    function initResizers() {
+      const sidebar = document.getElementById('sidebar');
+      const center = document.getElementById('centerPanel');
+      const resizer1 = document.getElementById('resizer1');
+      const resizer2 = document.getElementById('resizer2');
+
+      let isResizing = false;
+      let currentResizer = null;
+      let startX, startSidebarW, startCenterW;
+
+      function onMouseDown(e, resizer) {
+        isResizing = true;
+        currentResizer = resizer;
+        startX = e.clientX;
+        startSidebarW = sidebar.offsetWidth;
+        startCenterW = center.offsetWidth;
+        resizer.classList.add('active');
+        document.body.style.cursor = 'col-resize';
+        document.body.style.userSelect = 'none';
+        e.preventDefault();
+      }
+
+      resizer1.addEventListener('mousedown', e => onMouseDown(e, resizer1));
+      resizer2.addEventListener('mousedown', e => onMouseDown(e, resizer2));
+
+      document.addEventListener('mousemove', e => {
+        if (!isResizing) return;
+        const dx = e.clientX - startX;
+
+        if (currentResizer === resizer1) {
+          // Dragging left resizer: affects sidebar + center
+          const newSidebarW = Math.max(280, Math.min(600, startSidebarW + dx));
+          const remainingForCenter = startSidebarW + startCenterW - newSidebarW;
+          if (remainingForCenter >= 240) {
+            sidebar.style.width = newSidebarW + 'px';
+            center.style.width = remainingForCenter + 'px';
+          }
+        } else if (currentResizer === resizer2) {
+          // Dragging right resizer: affects center + work panel
+          const newCenterW = Math.max(240, Math.min(800, startCenterW + dx));
+          center.style.width = newCenterW + 'px';
+        }
+      });
+
+      document.addEventListener('mouseup', () => {
+        if (!isResizing) return;
+        isResizing = false;
+        if (currentResizer) currentResizer.classList.remove('active');
+        currentResizer = null;
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+      });
+    }
+
+    // ===== INIT =====
+    loadConfigs();
+    renderRanking();
+    renderAgentList();
+    renderPanel();
+    initResizers();
+    checkBackend(); // 启动时检测后端
+  </script>
+</body>
+</html>
