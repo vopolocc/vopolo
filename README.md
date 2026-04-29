@@ -1,66 +1,35 @@
 # AgentForge 🦾
+## Multi-Model Collaboration Orchestration Engine — Leader Scheduling + Worker Parallel Execution + Unified Summarization
 
-多模型协作编排引擎 — 支持 Leader 调度 + Worker 并行 + 汇总输出的多 Agent 协作系统。
+---
 
-## 架构
+## 🎯 Pain Points
+In our daily use of large language models, we've discovered that each model has its own strengths and weaknesses, but there's no effective way to integrate them:
 
-```
-┌──────────────────┐     ┌──────────────────────┐
-│  agent-forge-ui  │────▶│  agent-forge-server   │
-│  (前端 HTML)      │     │  (Express + SSE)      │
-└──────────────────┘     └──────────────────────┘
-                                │
-                    ┌───────────┼───────────┐
-                    ▼           ▼           ▼
-               MiniMax      Qwen      DeepSeek ...
-```
+| Model | Strengths | Weaknesses |
+|-------|-----------|------------|
+| **GLM5.1** | Strong comprehension, comprehensive knowledge, rigorous logic | Slow output, overly cautious, occasional self-contradiction |
+| **MiniMax** | Extremely fast response, low cost | Reckless output, superficial thinking, often claims completion after writing just a framework |
+| **Kimi 2.7** | Balanced performance, good stability | Average coding ability, mediocre comprehension, lacks highlights |
+| **Qwen3.6 Plus** | Extremely strong coding ability, excellent multimodal capabilities | High price, average general-purpose output |
+| **Other Models** | Various specialties | Various limitations |
 
-## 功能
+**Core Problems**:
+1. Unable to leverage the complementary advantages of different models
+2. Difficult cost control: expensive models are unaffordable, cheap models underperform
+3. Low efficiency: single models have obvious weaknesses when handling complex tasks, output quality is unstable
 
-- **多模型支持**：GLM / MiniMax / Kimi / Doubao / Qwen / DeepSeek / Claude / GPT / Gemini
-- **Leader 调度**：自动分析任务，分配子任务给最合适的模型
-- **并行执行**：多个 Worker 同时处理子任务
-- **SSE 流式**：实时流式输出 Leader 分析 → Worker 并行 → 汇总结果
-- **手动指派**：支持单独指定某个 Agent 执行任务
-- **优先级排序**：拖拽调整模型优先级
-- **双 Key 策略**：前端 localStorage 配置 + 后端 .env 预配，前端优先
+---
 
-## 快速开始
+## 💡 Solution
+AgentForge adopts the **"Team Division + Parallel Execution + Unified Summarization"** model to perfectly solve the above pain points:
 
-```bash
-# 1. 安装依赖
-cd agent-forge-server
-npm install
+### 1. Role-Based Division
+Assign different models to different functional roles, fully leveraging their respective advantages:
+- **👑 Leader (GLM5.1)**: Task analysis, strategy formulation, team scheduling, quality control
+- **⚙️ Execution Lead (MiniMax)**: Data processing, batch execution, information organization
+- **💻 Programming Expert (Doubao Code)**: Code implementation, architecture design, technical solutions
+- **📝 Secretary (Doubao Pro)**: Communication coordination, result organization, document formatting
+- **🔍 Review Expert (Qwen3.6 Plus)**: Quality review, risk control, code review
 
-# 2. 配置 API Key（至少配一个）
-cp .env.example .env
-# 编辑 .env 填入你的 API Key
-
-# 3. 启动服务
-npm start
-# 或开发模式
-npm run dev
-
-# 4. 打开浏览器
-# http://localhost:3210
-```
-
-## API 端点
-
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| GET | `/` | 前端页面 |
-| GET | `/api/models` | 可用模型列表 |
-| GET | `/api/config` | 后端预配状态 |
-| POST | `/api/chat` | 单 Agent 流式对话 |
-| POST | `/api/dispatch` | Leader 调度 + 并行执行（SSE 流式） |
-
-## 技术栈
-
-- **前端**：原生 HTML/CSS/JS，三栏可拖拽布局
-- **后端**：Node.js + Express + SSE
-- **模型接口**：OpenAI 兼容格式
-
-## License
-
-MIT
+### 2. Intelligent Scheduling Flow
