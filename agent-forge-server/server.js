@@ -368,13 +368,19 @@ app.post('/api/chat', async (req, res) => {
 
 // ===== POST /api/dispatch — Leader 调度 + 并行执行 =====
 app.post('/api/dispatch', async (req, res) => {
-  const { task, agents, rankOrder } = req.body;
+  const { task, agents, rankOrder, mode } = req.body;
 
   if (!task) {
     return res.status(400).json({ error: '缺少 task' });
   }
 
-  logger.info('dispatch_request', { requestId: req.id, taskLen: task.length, agentCount: Object.keys(agents || {}).length });
+  // mode: 'auto' | 'direct' | 'dispatch'
+  // auto: Leader 先判断复杂度，简单直接答，复杂走调度
+  // direct: Leader 直接回答（跳过调度）
+  // dispatch: 强制走完整调度流程
+  const dispatchMode = mode || 'auto';
+
+  logger.info('dispatch_request', { requestId: req.id, taskLen: task.length, mode: dispatchMode, agentCount: Object.keys(agents || {}).length });
 
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
@@ -388,15 +394,93 @@ app.post('/api/dispatch', async (req, res) => {
     logger.info('client_disconnected', { requestId: req.id, endpoint: 'dispatch' });
   });
 
-  // ---- Phase 1: Leader 分析任务 ----
+  // ---- Phase 0: 智能路由（auto 模式下 Leader 先判断任务复杂度） ----
   const leaderConfig = agents?.leader || {};
   const leaderModelId = leaderConfig.modelId || 'glm-5.1';
   const leaderKey = leaderConfig.apiKey;
   const leaderBase = leaderConfig.baseUrl;
 
+  let shouldDispatch = dispatchMode === 'dispatch'; // 强制调度模式直接走
+
+  if (dispatchMode === 'auto') {
+    // Leader 快速判断：这个任务需要调度团队还是自己直接回答？
+    const routeMessages = [
+      { role: 'system', content: '判断此任务复杂度。如果需要编程/开发/架构/设计/多步骤/多角色协作，回复YES；如果只是简单问答/闲聊/计算/解释，回复NO。只回复YES或NO。' },
+      { role: 'user', content: task }
+    ];
+
+    try {
+      let routeResult = '';
+      for await (const chunk of streamLLM({
+        modelId: leaderModelId,
+        apiKey: leaderKey,
+        baseUrl: leaderBase,
+        messages: routeMessages,
+        temperature: 0.1,
+        maxTokens: 10,
+        signal: controller.signal,
+      })) {
+        routeResult += chunk;
+      }
+      // 去除推理模型可能输出的 <think>...</think> 标签
+      routeResult = routeResult.replace(/<think>[\s\S]*?<\/think>/g, '').replace(/༚[\s\S]*?‫/g, '').trim();
+      // 取最后一个字作为判断结果（模型可能在"简"或"复"前输出其他内容）
+      const lastChar = routeResult.slice(-1);
+      shouldDispatch = lastChar === '复' || routeResult.includes('复');
+      logger.info('route_decision', { requestId: req.id, routeResult: routeResult.slice(-20), lastChar, shouldDispatch });
+    } catch (err) {
+      // 路由判断失败时，默认走调度（安全降级）
+      shouldDispatch = true;
+      logger.warn('route_error_fallback', { requestId: req.id, error: err.message });
+    }
+  }
+
+  // 通知前端路由结果
+  res.write(`data: ${JSON.stringify({ type: 'route', mode: shouldDispatch ? 'dispatch' : 'direct' })}\n\n`);
+
+  // ---- 直接回复模式（简单任务） ----
+  if (!shouldDispatch) {
+    res.write(`data: ${JSON.stringify({ type: 'phase', phase: 'leader', status: 'running' })}\n\n`);
+
+    const directMessages = [
+      { role: 'system', content: leaderConfig.prompt || '你是团队 Leader，直接回答用户的问题。简洁、准确、有条理。' },
+      { role: 'user', content: task }
+    ];
+
+    let directText = '';
+    let directTokens = 0;
+
+    try {
+      for await (const chunk of streamLLM({
+        modelId: leaderModelId,
+        apiKey: leaderKey,
+        baseUrl: leaderBase,
+        messages: directMessages,
+        customModel: leaderConfig.customModel,
+        signal: controller.signal,
+      })) {
+        directText += chunk;
+        directTokens += chunk.length;
+        res.write(`data: ${JSON.stringify({ type: 'chunk', agentId: 'leader', content: chunk })}\n\n`);
+      }
+      res.write(`data: ${JSON.stringify({ type: 'done', agentId: 'leader', tokens: directTokens })}\n\n`);
+    } catch (err) {
+      logger.error('direct_error', { requestId: req.id, error: err.message });
+      res.write(`data: ${JSON.stringify({ type: 'error', agentId: 'leader', error: err.message })}\n\n`);
+    }
+
+    res.write(`data: ${JSON.stringify({ type: 'phase', phase: 'complete', status: 'done' })}\n\n`);
+    res.end();
+    logger.info('direct_complete', { requestId: req.id, charCount: directTokens });
+    return;
+  }
+
+  // ---- Phase 1: Leader 分析任务（复杂任务走完整调度） ----
+  // leaderConfig/leaderModelId/leaderKey/leaderBase 已在 Phase 0 声明
+
   const leaderMessages = [
-    { role: 'system', content: leaderConfig.prompt || '你是团队 Leader，负责分析用户需求、制定策略、调度团队、汇总结果。' },
-    { role: 'user', content: `请分析以下任务需求，制定执行策略，并将子任务分配给团队成员。\n\n任务：${task}\n\n团队成员（按优先级排序）：\n${(rankOrder || []).map((id, i) => `${i + 1}. ${id}`).join('\n')}\n\n请输出：\n1. 任务分析\n2. 执行策略\n3. 给每个成员的具体指令（JSON格式：{"agentId": "指令内容"}）\n\n最后用 ===DISPATCH=== 标记后面跟 JSON 分配指令。` }
+    { role: 'system', content: leaderConfig.prompt || '你是团队 Leader。简洁分析任务，快速分配工作。不要冗长分析，直接给出执行方案和分配。' },
+    { role: 'user', content: `任务：${task}\n\n团队成员：${(rankOrder || []).map((id, i) => `${i + 1}. ${id}`).join('、')}\n\n请简洁地：\n1. 用1-2句话说明执行方案\n2. 用 ===DISPATCH=== 后跟 JSON 分配每个成员的具体指令：{"agentId": "指令"}` }
   ];
 
   let leaderFull = '';

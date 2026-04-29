@@ -1142,12 +1142,12 @@
     }
 
     // ===== DISPATCH 流式请求 =====
-    async function streamDispatch({ task, agents, rankOrder, onEvent }) {
+    async function streamDispatch({ task, agents, rankOrder, mode, onEvent }) {
       try {
         const resp = await fetch(`${API_BASE}/api/dispatch`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ task, agents, rankOrder }),
+          body: JSON.stringify({ task, agents, rankOrder, mode: mode || 'auto' }),
         });
 
         if (!resp.ok) {
@@ -1733,8 +1733,16 @@
         task,
         agents: agentsConfig,
         rankOrder,
+        mode: 'auto', // 智能路由：简单问题直接答，复杂任务走调度
         onEvent: (event) => {
-          if (event.type === 'phase') {
+          if (event.type === 'route') {
+            // 智能路由结果
+            if (event.mode === 'direct') {
+              addLeaderMsg(`<span class="tag tag-approve">💬 直接回复</span> 简单问题，Leader 直接回答`);
+            } else {
+              addLeaderMsg(`<span class="tag tag-dispatch">🔄 团队调度</span> 复杂任务，启动团队协作`);
+            }
+          } else if (event.type === 'phase') {
             if (event.phase === 'leader') {
               currentPhase = 'leader';
             } else if (event.phase === 'workers') {
