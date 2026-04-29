@@ -1542,10 +1542,10 @@
       if (!configTarget) return;
       const defaults = {
         leader: 'glm-5.1',
-        executor: 'minimax',
-        coder: 'kimi-2.6',
-        secretary: 'doubao',
-        reviewer: 'qwen-3.6-plus'
+        executor: 'MiniMax-M2.7-highspeed',
+        coder: 'doubao-seed-2.0-code',
+        secretary: 'doubao-seed-2.0-pro',
+        reviewer: 'qwen3.6-plus'
       };
       const defaultModel = defaults[configTarget];
       document.getElementById('cfgModelSelect').value = defaultModel;

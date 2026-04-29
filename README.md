@@ -53,14 +53,19 @@ User Request → Leader Analyzes & Decomposes Task → Assign to Most Suitable W
 3. **Cross-Validation of Results**: Different model outputs validate each other, reducing errors and hallucinations
 4. **Configurable Priority**: Drag-and-drop to adjust model priority, flexibly adapting to different usage scenarios
 5. **Dual Key Strategy**: Frontend localStorage config + Backend .env pre-config, supporting both local use and team deployment
-6. **Zero Dependencies**: Pure native implementation, no complex frameworks or middleware required, out-of-the-box
+6. **Dual Key Strategy**: Frontend localStorage config + Backend .env pre-config, supporting both local use and team deployment
+7. **Production Hardening**: Built-in rate limiting, request timeouts, client disconnect detection, structured logging
+8. **Docker Support**: One-command deployment via docker-compose
 
 ### 🚀 Technical Features
-- **SSE Streaming Output**: Real-time display of the entire thinking and execution process, supporting word-by-word streaming
-- **OpenAI Compatible Interface**: Simply configure to connect to all large models compatible with OpenAI format
-- **Three-Column Draggable Layout**: Flexibly adjust interface layout to suit different usage habits
-- **Real-time Token Statistics**: Monitor token consumption of each model for easy cost accounting
-- **Fully Private Deployment**: No data retained, ensuring information security
+- **SSE Streaming Output**: Real-time display of the entire thinking and execution process
+- **OpenAI Compatible Interface**: Simply configure to connect to all OpenAI-compatible APIs
+- **Rate Limiting**: Per-IP rate limiting prevents API credit abuse
+- **Timeout Protection**: Configurable LLM request timeout (default 120s) with AbortController
+- **Client Disconnect Detection**: Automatically cancels LLM requests when client disconnects
+- **Structured Logging**: JSON-formatted logs with request ID tracing for debugging
+- **Health Check**: `/health` endpoint for monitoring and Docker health checks
+- **Three-Column Draggable Layout**: Flexibly adjust interface layout
 
 ### 🎨 Product Experience
 - **Dark Mode Theme**: Eye-friendly design, suitable for long working hours
@@ -93,6 +98,8 @@ User Request → Leader Analyzes & Decomposes Task → Assign to Most Suitable W
 - **Dual Key Strategy**: Frontend localStorage config + Backend .env pre-config, frontend priority
 
 ## Quick Start
+
+### Option 1: Direct Run
 ```bash
 # 1. Install dependencies
 cd agent-forge-server
@@ -104,21 +111,44 @@ cp .env.example .env
 
 # 3. Start the service
 npm start
-# Or development mode
-npm run dev
 
-# 4. Open browser
-# http://localhost:3210
+# 4. Open browser → http://localhost:3210
 ```
+
+### Option 2: Docker (Recommended)
+```bash
+# 1. Configure environment
+cp agent-forge-server/.env.example .env
+# Edit .env and fill in your API Key
+
+# 2. Start with docker-compose
+docker-compose up -d
+
+# 3. Open browser → http://localhost:3210
+
+# Check status
+curl http://localhost:3210/health
+```
+
+## Environment Variables
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `PORT` | `3210` | Server port |
+| `RATE_LIMIT_MAX` | `60` | Max requests per minute per IP |
+| `LLM_TIMEOUT_MS` | `120000` | LLM request timeout (ms) |
+| `MINIMAX_API_KEY` | - | MiniMax API key |
+| `VOLCENGINE_API_KEY` | - | Volcengine API key (Doubao, GLM, Kimi) |
+| `BAILIAN_API_KEY` | - | Alibaba Bailian API key (Qwen) |
 
 ## API Endpoints
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/` | Frontend page |
+| GET | `/health` | Health check |
 | GET | `/api/models` | Available models list |
 | GET | `/api/config` | Backend pre-config status |
-| POST | `/api/chat` | Single agent streaming chat |
-| POST | `/api/dispatch` | Leader scheduling + parallel execution (SSE streaming) |
+| POST | `/api/chat` | Single agent streaming chat (SSE) |
+| POST | `/api/dispatch` | Leader scheduling + parallel execution (SSE) |
 
 ## Tech Stack
 - **Frontend**: Vanilla HTML/CSS/JS, three-column draggable layout
