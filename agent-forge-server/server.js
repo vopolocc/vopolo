@@ -75,7 +75,7 @@ if (rateLimit) {
     max: RATE_LIMIT_MAX,
     standardHeaders: true,
     legacyHeaders: false,
-    keyGenerator: (req) => req.ip || req.headers['x-forwarded-for'] || 'unknown',
+    // 使用默认 keyGenerator 以兼容 IPv6
     handler: (req, res) => {
       logger.warn('rate_limit_exceeded', { ip: req.ip, requestId: req.id });
       res.status(429).json({ error: '请求过于频繁，请稍后再试', retryAfter: 60 });
@@ -160,6 +160,28 @@ const PROVIDERS = {
     apiKey: () => process.env.BAILIAN_API_KEY,
     supportsToolCall: true,
     supportsImages: true,
+    supportsReasoning: true,
+  },
+  'deepseek-v4-pro': {
+    id: 'deepseek-v4-pro',
+    name: 'deepseek-v4-pro',
+    provider: 'deepseek',
+    model: 'deepseek-v4-pro',
+    baseUrl: () => process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com/v1',
+    apiKey: () => process.env.DEEPSEEK_API_KEY,
+    supportsToolCall: true,
+    supportsImages: false,
+    supportsReasoning: true,
+  },
+  'deepseek-v4-flash': {
+    id: 'deepseek-v4-flash',
+    name: 'deepseek-v4-flash',
+    provider: 'deepseek',
+    model: 'deepseek-v4-flash',
+    baseUrl: () => process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com/v1',
+    apiKey: () => process.env.DEEPSEEK_API_KEY,
+    supportsToolCall: true,
+    supportsImages: false,
     supportsReasoning: true,
   },
 };
